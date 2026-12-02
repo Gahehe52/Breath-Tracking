@@ -140,9 +140,33 @@ button:disabled {
   cursor: not-allowed;
 }
 
-#btn-stop {
+#btn-stop,
+button.secondary {
   background: transparent;
   color: inherit;
+}
+
+.method {
+  margin: 16px 0 0;
+  padding: 8px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.method legend {
+  padding: 0 6px;
+  font-size: 0.9rem;
+}
+
+.method label {
+  display: block;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.method span {
+  opacity: 0.7;
+  font-size: 0.9rem;
 }
 
 .status {

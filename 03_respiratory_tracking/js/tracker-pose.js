@@ -3,9 +3,11 @@
 // Koordinat dikembalikan ternormalisasi (0..1) terhadap ukuran frame; y=0 di atas, y=1 di bawah.
 // Modul ini hanya mendeteksi. Pengubahan ke sinyal napas dilakukan di tahap lain.
 
-const MP_VERSION = "0.10.14";
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
-const BUNDLE_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/vision_bundle.mjs`;
+import { loadMediaPipe } from "./mediapipe.js";
+import { shoulderSample } from "./signal.js";
+
+const MIN_VISIBILITY = 0.5; // di bawah ini bahu dianggap tidak terlihat
+
 // Daftar sumber model, dicoba berurutan. Yang pertama adalah tautan resmi di dokumentasi MediaPipe.
 // Opsi paling andal untuk penilaian: unduh file .task lalu taruh di repo (mis. models/pose_landmarker_lite.task)
 // dan jadikan itu sumber pertama.
@@ -23,8 +25,8 @@ let landmarker = null;
 export async function loadPose() {
   if (landmarker) return;
 
-  const { PoseLandmarker, FilesetResolver } = await import(BUNDLE_URL);
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const { mod, vision } = await loadMediaPipe();
+  const { PoseLandmarker } = mod;
 
   const create = (modelUrl, delegate) =>
     PoseLandmarker.createFromOptions(vision, {
@@ -71,4 +73,66 @@ export function closePose() {
     landmarker.close();
     landmarker = null;
   }
+}
+
+/**
+ * Pembungkus Metode B dengan antarmuka yang sama seperti ClassicTracker, supaya main.js bisa
+ * berganti metode tanpa tahu detailnya:
+ *   load(), reset(), process(video, nowMs, w, h) -> {value, note}, draw(ctx, w, h)
+ */
+export class PoseTracker {
+  constructor() {
+    this.id = "pose";
+    this.label = "Metode B (Pose)";
+    this.last = null;
+  }
+
+  load() {
+    return loadPose();
+  }
+
+  reset() {
+    this.last = null;
+  }
+
+  process(video, nowMs, w, h) {
+    const s = detectShoulders(video, nowMs);
+    this.last = s;
+    if (!bothVisible(s)) {
+      return { value: null, note: "Bahu belum terdeteksi penuh. Mundur sedikit atau perbaiki cahaya." };
+    }
+    const sample = shoulderSample(s, w, h);
+    if (!sample) return { value: null, note: "Lebar bahu tidak valid." };
+    return {
+      value: sample.value,
+      note: `sinyal: ${sample.value.toFixed(4)} · lebar bahu: ${sample.shoulderWidthPx.toFixed(0)} px`,
+    };
+  }
+
+  draw(ctx, w, h) {
+    const s = this.last;
+    if (!s) return;
+
+    if (bothVisible(s)) {
+      ctx.beginPath();
+      ctx.moveTo(s.left.x * w, s.left.y * h);
+      ctx.lineTo(s.right.x * w, s.right.y * h);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#22c55e";
+      ctx.stroke();
+    }
+    for (const [p, color] of [[s.left, "#22c55e"], [s.right, "#3b82f6"]]) {
+      ctx.beginPath();
+      ctx.arc(p.x * w, p.y * h, 8, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
+  }
+}
+
+function bothVisible(s) {
+  return !!s && s.left.visibility >= MIN_VISIBILITY && s.right.visibility >= MIN_VISIBILITY;
 }
