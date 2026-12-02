@@ -4,10 +4,11 @@ const GAP_SECONDS = 0.5; // jeda lebih dari ini = garis diputus (bahu sempat tid
 const MIN_SPAN = 0.005; // rentang sumbu y minimum agar noise kecil tidak diperbesar berlebihan
 
 export class SignalChart {
-  constructor(canvas, windowSeconds = 30) {
+  constructor(canvas, windowSeconds = 30, color = "#2563eb") {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.windowSeconds = windowSeconds;
+    this.color = color;
   }
 
   #fitSize() {
@@ -26,8 +27,11 @@ export class SignalChart {
     this.ctx.clearRect(0, 0, w, h);
   }
 
-  /** @param {{t:number, value:number}[]} samples sampel dalam jendela waktu yang ingin ditampilkan */
-  draw(samples) {
+  /**
+   * @param {{t:number, value:number}[]} samples sampel dalam jendela waktu yang ingin ditampilkan
+   * @param {{t:number, value:number}[]} markers titik yang ditandai (mis. puncak napas)
+   */
+  draw(samples, markers = []) {
     const { w, h, dpr } = this.#fitSize();
     const ctx = this.ctx;
     const textColor = getComputedStyle(this.canvas).color;
@@ -77,7 +81,7 @@ export class SignalChart {
     const y = (v) => padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
 
     ctx.beginPath();
-    ctx.strokeStyle = "#2563eb";
+    ctx.strokeStyle = this.color;
     ctx.lineWidth = 2 * dpr;
     ctx.lineJoin = "round";
     let prevT = null;
@@ -87,5 +91,13 @@ export class SignalChart {
       prevT = s.t;
     }
     ctx.stroke();
+
+    ctx.fillStyle = "#dc2626";
+    for (const m of markers) {
+      if (m.t < tStart || m.t > tEnd) continue;
+      ctx.beginPath();
+      ctx.arc(x(m.t), y(m.value), 4 * dpr, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
 }

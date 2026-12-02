@@ -1,5 +1,5 @@
 // Titik bahu -> satu angka per frame -> buffer berbasis waktu.
-// Preprocessing (detrend, filter, smoothing) akan ditambahkan di berkas ini pada tahap berikutnya.
+// Preprocessing ada di preprocess.js, estimasi laju napas di rate.js.
 
 /**
  * Mengubah posisi kedua bahu menjadi satu nilai sinyal napas untuk satu frame.

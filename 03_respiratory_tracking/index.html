@@ -31,10 +31,17 @@
       </div>
     </section>
 
+    <section class="rate" aria-label="Laju napas">
+      <div><span id="rate-value" class="rate-value">--</span> <span class="rate-unit">napas/menit</span></div>
+      <p id="rate-note" class="hint">Mulai kamera untuk mengukur.</p>
+    </section>
+
     <section class="chart-section" aria-label="Grafik sinyal napas">
-      <h2>Sinyal napas (30 detik terakhir)</h2>
+      <h2>Sinyal mentah (30 detik terakhir)</h2>
       <canvas id="chart"></canvas>
-      <p class="hint">Garis naik = bahu naik (tarik napas). Sinyal ini masih mentah, belum melalui preprocessing.</p>
+      <h2>Sinyal terfilter + puncak napas</h2>
+      <canvas id="chart-filtered"></canvas>
+      <p class="hint">Garis naik = bahu naik (tarik napas). Titik merah = puncak yang dihitung sebagai satu napas.</p>
     </section>
 
     <section class="controls">
