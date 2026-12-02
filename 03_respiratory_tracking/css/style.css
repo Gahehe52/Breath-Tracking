@@ -114,3 +114,11 @@ button:disabled {
 .status.error {
   color: var(--error);
 }
+
+.readout {
+  margin: 8px 0 0;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 0.85rem;
+  opacity: 0.8;
+  min-height: 1.4em;
+}
