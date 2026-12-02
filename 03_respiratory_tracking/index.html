@@ -8,9 +8,37 @@
 </head>
 <body>
   <main id="app">
-    <h1>Respiratory Tracking dari Gerak Bahu</h1>
-    <p>Kerangka proyek. UI akan ditambahkan pada commit berikutnya.</p>
+    <header>
+      <h1>Respiratory Tracking dari Gerak Bahu</h1>
+      <p class="subtitle">Estimasi laju napas dari webcam, diproses di browser. Video tidak disimpan maupun diunggah.</p>
+    </header>
+
+    <section class="guide" aria-label="Petunjuk penggunaan">
+      <h2>Sebelum mulai</h2>
+      <ul>
+        <li>Duduk tegak menghadap kamera, jarak sekitar 50&ndash;80 cm.</li>
+        <li>Pastikan kedua bahu dan bagian atas dada terlihat penuh di layar.</li>
+        <li>Gunakan cahaya yang cukup dan merata, hindari cahaya dari belakang.</li>
+        <li>Duduk diam dan bernapas normal; hindari menggerakkan badan dan tangan.</li>
+      </ul>
+    </section>
+
+    <section class="stage" aria-label="Tampilan kamera">
+      <div class="video-wrap">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div id="placeholder" class="placeholder">Kamera belum aktif</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <button id="btn-start" type="button">Mulai Kamera</button>
+      <button id="btn-stop" type="button" disabled>Hentikan</button>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite">Klik &ldquo;Mulai Kamera&rdquo; dan izinkan akses kamera.</p>
   </main>
+
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
