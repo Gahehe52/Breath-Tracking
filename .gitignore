@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+# Jangan pernah commit rekaman pengguna (privasi)
+*.mp4
+*.webm
+*.mov
