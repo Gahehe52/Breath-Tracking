@@ -8,41 +8,65 @@ export const PARAMS = {
   highCutHz: 0.7, // batas atas band-pass (42 napas/menit)
   sgWindow: 9, // jendela Savitzky-Golay (sampel, harus ganjil) = 0,9 dtk pada 10 Hz
   sgOrder: 2, // orde polinomial Savitzky-Golay
-  maxGapSec: 1.5, // jeda lebih lama dari ini dianggap bahu hilang; data sebelum jeda dibuang
+  maxGapSec: 1.5, // jeda lebih lama dari ini dianggap pelacakan terputus; jeda ditahan datar (dianggap tidak bernapas)
   padSec: 5, // panjang padding refleksi untuk filter dua arah (mengurangi efek tepi)
 };
 
 /**
- * @param {{t:number, value:number}[]} samples sampel mentah (t dalam detik, tidak seragam)
- * @returns {null | {fs, times, resampled, detrended, bandpassed, smoothed}}
+ * @param {{t:number, value:number}[]} samples sampel mentah (t detik, tidak seragam); boleh diawali satu sampel jangkar sebelum tStart
+ * @param {number} tStart awal jendela analisis (detik)
+ * @param {number} tEnd akhir jendela analisis = "sekarang" (detik), bukan waktu sampel terakhir
+ * @returns {null | {fs, times, resampled, detrended, bandpassed, smoothed, lostSec}}
+ *          lostSec = berapa detik sejak sampel nyata terakhir (pelacakan terputus jika besar)
  */
-export function preprocess(samples, params = PARAMS) {
-  const usable = sinceLastGap(samples, params.maxGapSec);
-  if (usable.length < 2) return null;
+export function preprocess(samples, tStart, tEnd, params = PARAMS) {
+  if (!samples.length) return null;
 
-  const { times, values } = resample(usable, params.fs);
-  if (values.length < params.sgWindow + 2) return null;
+  const filled = bridgeGaps(samples, tEnd, params.maxGapSec);
+  const t0 = Math.max(tStart, filled[0].t);
+  if (tEnd - t0 < (params.sgWindow + 2) / params.fs) return null;
 
+  const { times, values } = resample(filled, params.fs, t0, tEnd);
   const detrended = detrend(values);
   const bandpassed = bandpass(detrended, params.fs, params.lowCutHz, params.highCutHz, params.padSec);
   const smoothed = savitzkyGolay(bandpassed, params.sgWindow, params.sgOrder);
 
-  return { fs: params.fs, times, resampled: values, detrended, bandpassed, smoothed };
+  return {
+    fs: params.fs,
+    times,
+    resampled: values,
+    detrended,
+    bandpassed,
+    smoothed,
+    lostSec: tEnd - samples[samples.length - 1].t,
+  };
 }
 
-/** Buang semua sampel sebelum jeda terakhir yang melebihi maxGap (sinyal tidak boleh disambung lintas jeda). */
-function sinceLastGap(samples, maxGap) {
-  let start = 0;
+/**
+ * Pelacakan boleh terputus; pengukuran TIDAK ikut berhenti. Setiap jeda lebih dari maxGap:
+ *  - ditahan datar di nilai terakhir (tidak ada gerakan = tidak ada napas), dan
+ *  - sampel setelah jeda digeser agar sambung tanpa lompatan (posisi baru bukan "napas", jadi tidak boleh jadi puncak palsu).
+ * Jeda di ujung (sampai tEnd) juga ditahan datar.
+ */
+function bridgeGaps(samples, tEnd, maxGap) {
+  const out = [{ t: samples[0].t, value: samples[0].value }];
+  let offset = 0;
   for (let i = 1; i < samples.length; i++) {
-    if (samples[i].t - samples[i - 1].t > maxGap) start = i;
+    const prev = out[out.length - 1];
+    const cur = samples[i];
+    if (cur.t - samples[i - 1].t > maxGap) {
+      out.push({ t: cur.t - 0.001, value: prev.value }); // tahan datar sampai tepat sebelum data kembali
+      offset = prev.value - cur.value; // sambungkan tanpa lompatan
+    }
+    out.push({ t: cur.t, value: cur.value + offset });
   }
-  return start === 0 ? samples : samples.slice(start);
+  const last = out[out.length - 1];
+  if (tEnd > last.t && (tEnd - last.t > maxGap || out.length === 1)) out.push({ t: tEnd, value: last.value });
+  return out;
 }
 
-/** Interpolasi linear ke grid waktu seragam. */
-export function resample(samples, fs) {
-  const t0 = samples[0].t;
-  const tEnd = samples[samples.length - 1].t;
+/** Interpolasi linear ke grid waktu seragam dari t0 sampai tEnd (nilai di luar sampel ditahan di ujung). */
+export function resample(samples, fs, t0 = samples[0].t, tEnd = samples[samples.length - 1].t) {
   const n = Math.floor((tEnd - t0) * fs) + 1;
   const times = new Array(n);
   const values = new Array(n);

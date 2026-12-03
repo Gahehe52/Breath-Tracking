@@ -184,3 +184,25 @@ button.secondary {
   opacity: 0.8;
   min-height: 1.4em;
 }
+
+.tuning {
+  margin-top: 16px;
+  padding: 8px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.tuning summary {
+  cursor: pointer;
+}
+
+.tuning label {
+  display: block;
+  margin: 8px 0;
+}
+
+.tuning input {
+  width: 7rem;
+  margin-left: 8px;
+  font: inherit;
+}

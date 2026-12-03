@@ -30,8 +30,9 @@ export class SignalChart {
   /**
    * @param {{t:number, value:number}[]} samples sampel dalam jendela waktu yang ingin ditampilkan
    * @param {{t:number, value:number}[]} markers titik yang ditandai (mis. puncak napas)
+   * @param {string} markerColor warna penanda
    */
-  draw(samples, markers = []) {
+  draw(samples, markers = [], markerColor = "#dc2626") {
     const { w, h, dpr } = this.#fitSize();
     const ctx = this.ctx;
     const textColor = getComputedStyle(this.canvas).color;
@@ -92,7 +93,7 @@ export class SignalChart {
     }
     ctx.stroke();
 
-    ctx.fillStyle = "#dc2626";
+    ctx.fillStyle = markerColor;
     for (const m of markers) {
       if (m.t < tStart || m.t > tEnd) continue;
       ctx.beginPath();

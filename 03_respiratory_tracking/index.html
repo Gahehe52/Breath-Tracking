@@ -36,12 +36,21 @@
       <p id="rate-note" class="hint">Mulai kamera untuk mengukur.</p>
     </section>
 
+    <details class="tuning">
+      <summary>Pengaturan deteksi (lanjutan)</summary>
+      <p class="hint">Nilai yang sedang terukur tampil di baris status di bawah angka laju napas. Naikkan ambang jika menahan napas masih terbaca, turunkan jika napas normal terbaca 0.</p>
+      <label>Amplitudo minimum <input id="p-std" type="number" step="0.0001" min="0"></label>
+      <label>Periodisitas minimum (0&ndash;1) <input id="p-conc" type="number" step="0.05" min="0" max="1"></label>
+      <label>Ketidakteraturan maksimum <input id="p-cv" type="number" step="0.05" min="0"></label>
+      <button id="p-reset" type="button" class="secondary">Kembalikan default</button>
+    </details>
+
     <section class="chart-section" aria-label="Grafik sinyal napas">
       <h2>Sinyal mentah (30 detik terakhir)</h2>
       <canvas id="chart"></canvas>
       <h2>Sinyal terfilter + puncak napas</h2>
       <canvas id="chart-filtered"></canvas>
-      <p class="hint">Garis naik = bahu naik (tarik napas). Titik merah = puncak yang dihitung sebagai satu napas.</p>
+      <p class="hint">Garis naik = bahu naik (tarik napas). Titik merah = puncak yang dihitung sebagai napas; titik abu-abu = kandidat puncak yang ditolak.</p>
     </section>
 
     <fieldset class="method">

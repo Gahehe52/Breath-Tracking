@@ -23,6 +23,12 @@ export const CLASSIC_PARAMS = {
   roiHeight: 0.9, // tinggi ROI = 0,9 fh
   shoulderToFace: 2.7, // lebar bahu ~ 2,7 x lebar wajah (untuk normalisasi, setara Metode B)
   maxStepPx: 3, // pergeseran per frame di atas ini dianggap gerak badan/kesalahan dan diabaikan
+  // Pemulihan otomatis (agar ROI tidak "macet" di tempat lama ketika pengguna bergeser)
+  recheckEveryMs: 500, // seberapa sering wajah dicek ulang setelah ROI terkunci
+  relockShift: 0.35, // wajah bergeser lebih dari 0,35 x lebar wajah -> ROI dikunci ulang
+  relockScale: 0.25, // ukuran wajah berubah lebih dari 25% (maju/mundur) -> ROI dikunci ulang
+  relockConfirm: 2, // harus terjadi 2 kali pengecekan berturut-turut (menolak deteksi sesaat yang meleset)
+  lostRecalibrateSec: 3, // ROI tak menghasilkan data selama ini -> kalibrasi dari awal
 };
 
 export class ClassicTracker {
@@ -68,10 +74,14 @@ export class ClassicTracker {
     this.rois = null; // [{x,y,w,h}, {x,y,w,h}] piksel (kiri layar, kanan layar)
     this.prev = [null, null];
     this.position = 0; // posisi vertikal kumulatif (satuan lebar bahu)
+    this.lastCheck = 0; // waktu pengecekan ulang wajah terakhir
+    this.movedCount = 0; // berapa kali berturut-turut wajah terlihat bergeser dari posisi terkunci
+    this.invalidSince = null; // sejak kapan ROI tidak menghasilkan data
   }
 
   process(video, nowMs, w, h) {
     if (!this.rois) return this.#calibrate(video, nowMs, w, h);
+    this.#maybeRelock(video, nowMs, w, h);
 
     const vs = [];
     for (let k = 0; k < 2; k++) {
@@ -90,8 +100,17 @@ export class ClassicTracker {
     }
 
     if (vs.length === 0) {
+      if (this.invalidSince === null) this.invalidSince = nowMs;
+      if (nowMs - this.invalidSince > this.p.lostRecalibrateSec * 1000) {
+        // ROI sudah lama tidak berguna: buang dan cari wajah dari awal (posisi kumulatif dipertahankan)
+        const position = this.position;
+        this.reset();
+        this.position = position;
+        return { value: null, note: "ROI hilang. Mencari ulang wajah dan bahu..." };
+      }
       return { value: null, note: "ROI bahu kurang bertekstur atau ada gerakan besar. Duduk diam dan perbaiki cahaya." };
     }
+    this.invalidSince = null;
 
     const shoulderWidthPx = this.face.w * this.p.shoulderToFace;
     const meanV = vs.reduce((s, v) => s + v, 0) / vs.length;
@@ -102,17 +121,46 @@ export class ClassicTracker {
     };
   }
 
-  #calibrate(video, nowMs, w, h) {
+  /** Deteksi wajah pada satu frame. @returns {{x,y,w,h}|null} dalam piksel */
+  #detectFace(video, nowMs, w, h) {
     const result = this.detector.detectForVideo(video, nowMs);
     const det = result.detections && result.detections[0];
-    if (det && det.boundingBox) {
-      let { originX: x, originY: y, width: bw, height: bh } = det.boundingBox;
-      if (bw <= 1 && bh <= 1) { x *= w; y *= h; bw *= w; bh *= h; } // jaga-jaga jika ternormalisasi
-      this.faces.push({ x, y, w: bw, h: bh });
-      this.last = { x, y, w: bw, h: bh };
-    } else {
-      this.last = null;
-    }
+    if (!det || !det.boundingBox) return null;
+    let { originX: x, originY: y, width: bw, height: bh } = det.boundingBox;
+    if (bw <= 1 && bh <= 1) { x *= w; y *= h; bw *= w; bh *= h; } // jaga-jaga jika ternormalisasi
+    return { x, y, w: bw, h: bh };
+  }
+
+  /** Setelah ROI terkunci, wajah dicek berkala. Jika pengguna sudah pindah posisi, ROI dikunci ulang di tempat baru. */
+  #maybeRelock(video, nowMs, w, h) {
+    const p = this.p;
+    if (nowMs - this.lastCheck < p.recheckEveryMs) return;
+    this.lastCheck = nowMs;
+
+    const box = this.#detectFace(video, nowMs, w, h);
+    this.last = box;
+    if (!box) return; // wajah sesaat tidak terlihat: pertahankan ROI lama
+
+    const f = this.face;
+    const dx = Math.abs(box.x + box.w / 2 - (f.x + f.w / 2)) / f.w;
+    const dy = Math.abs(box.y + box.h / 2 - (f.y + f.h / 2)) / f.w;
+    const ds = Math.abs(box.w - f.w) / f.w;
+    const moved = dx > p.relockShift || dy > p.relockShift || ds > p.relockScale;
+    this.movedCount = moved ? this.movedCount + 1 : 0;
+    if (this.movedCount < p.relockConfirm) return;
+
+    this.movedCount = 0;
+    const rois = this.#buildRois(box, w, h);
+    if (!rois) return; // posisi baru membuat bahu keluar layar: tetap pakai ROI lama
+    this.face = box;
+    this.rois = rois;
+    this.prev = [null, null]; // frame pembanding harus dimulai ulang di ROI baru
+  }
+
+  #calibrate(video, nowMs, w, h) {
+    const box = this.#detectFace(video, nowMs, w, h);
+    if (box) this.faces.push(box);
+    this.last = box;
 
     const need = this.p.calibrationFrames;
     if (this.faces.length < need) {

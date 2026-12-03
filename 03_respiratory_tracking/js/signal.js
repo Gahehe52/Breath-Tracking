@@ -39,11 +39,29 @@ export class SignalBuffer {
     }
   }
 
-  /** Sampel dalam `seconds` detik terakhir. */
+  /** Sampel dalam `seconds` detik terakhir, dihitung dari sampel terakhir (untuk menggambar grafik). */
   recent(seconds) {
     if (!this.samples.length) return [];
     const from = this.samples[this.samples.length - 1].t - seconds;
     return this.samples.filter((s) => s.t >= from);
+  }
+
+  /**
+   * Sampel pada jendela [tNow - seconds, tNow] dihitung dari waktu SEKARANG (bukan dari sampel terakhir),
+   * ditambah satu sampel jangkar tepat sebelum jendela agar nilai awal jendela diketahui.
+   * Jika pelacakan sudah lama terputus, hasilnya hanya jangkar itu.
+   */
+  window(tNow, seconds) {
+    const n = this.samples.length;
+    if (!n) return [];
+    const from = tNow - seconds;
+    let i = this.samples.findIndex((s) => s.t >= from);
+    if (i === -1) i = n;
+    return this.samples.slice(Math.max(0, i - 1));
+  }
+
+  get length() {
+    return this.samples.length;
   }
 
   clear() {

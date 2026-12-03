@@ -16,7 +16,7 @@ import { PoseTracker } from "./tracker-pose.js";
 import { ClassicTracker } from "./tracker-classic.js";
 import { SignalBuffer } from "./signal.js";
 import { preprocess } from "./preprocess.js";
-import { estimateRate } from "./rate.js";
+import { estimateRate, RateTracker, RATE_PARAMS } from "./rate.js";
 import { SignalChart } from "./chart.js";
 
 const WINDOW_SECONDS = 30; // lebar jendela grafik & jendela analisis
@@ -37,6 +37,7 @@ const methodInputs = document.querySelectorAll('input[name="method"]');
 
 const trackers = { classic: new ClassicTracker(), pose: new PoseTracker() };
 const buffer = new SignalBuffer(60);
+const rateTracker = new RateTracker();
 const chart = new SignalChart(document.getElementById("chart"), WINDOW_SECONDS);
 const chartFiltered = new SignalChart(document.getElementById("chart-filtered"), WINDOW_SECONDS, "#16a34a");
 
@@ -49,6 +50,7 @@ let startTime = 0;
 let lastAnalysis = 0;
 let filtered = []; // {t, value} hasil preprocessing, diperbarui tiap analisis
 let peaks = [];
+let peaksAccepted = false; // true jika puncak dihitung sebagai napas (merah), false jika hanya kandidat yang ditolak (abu-abu)
 
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
@@ -74,6 +76,7 @@ function resetRate(note) {
 function resetMeasurement(note = "Mengumpulkan data...") {
   current.reset();
   buffer.clear();
+  rateTracker.reset();
   resetRate(note);
   readoutEl.textContent = "";
   lastVideoTime = -1;
@@ -81,24 +84,33 @@ function resetMeasurement(note = "Mengumpulkan data...") {
   lastAnalysis = startTime;
 }
 
-function analyze() {
-  const processed = preprocess(buffer.recent(WINDOW_SECONDS));
+function analyze(tNow) {
+  // Pengukuran tidak pernah berhenti hanya karena pelacakan sempat putus: jeda ditahan datar (dianggap tidak bernapas),
+  // grafik dan puncak tetap ada. Data hanya kosong di awal sesi (belum ada sampel sama sekali).
+  const processed = buffer.length
+    ? preprocess(buffer.window(tNow, WINDOW_SECONDS), tNow - WINDOW_SECONDS, tNow)
+    : null;
   if (!processed) {
-    resetRate("Mengumpulkan data... (bahu harus terlihat terus)");
+    rateTracker.reset();
+    resetRate("Mengumpulkan data... (bahu harus terlihat)");
     return;
   }
   filtered = processed.times.map((t, i) => ({ t, value: processed.smoothed[i] }));
 
-  const result = estimateRate(processed.smoothed, processed.times, processed.fs);
+  const result = estimateRate(processed);
   peaks = result.peaks;
-  if (result.bpm === null) {
-    rateValueEl.textContent = "--";
-    rateNoteEl.textContent = result.reason;
-  } else {
-    rateValueEl.textContent = result.bpm.toFixed(1);
-    rateNoteEl.textContent =
-      result.reason || `Dihitung dari ${result.peaks.length} puncak napas dalam ${WINDOW_SECONDS} detik terakhir.`;
-  }
+  peaksAccepted = result.state === "ok";
+  const out = rateTracker.update(result, processed.times[processed.times.length - 1]);
+
+  rateValueEl.textContent = out.bpm === null ? "--" : out.bpm.toFixed(1);
+  let note = out.note;
+  if (!note && out.bpm !== null) note = `Dihitung dari ${result.peaks.length} puncak napas dalam ${WINDOW_SECONDS} detik terakhir.`;
+  if (processed.lostSec > 2) note += " Bahu/ROI tidak terlacak, dianggap tidak bernapas.";
+  // Diagnostik selalu tampil agar ambang bisa diatur dari uji nyata (lihat panel Pengaturan deteksi)
+  note +=
+    ` [status: ${result.state} · amplitudo: ${result.std.toFixed(4)} · periodisitas: ${result.concentration.toFixed(2)}` +
+    ` · ketidakteraturan: ${result.cv.toFixed(2)} · puncak: ${result.peaks.length} · FFT: ${result.fftBpm.toFixed(1)}/mnt]`;
+  rateNoteEl.textContent = note;
 }
 
 function loop() {
@@ -117,10 +129,10 @@ function loop() {
 
     if (now - lastAnalysis >= ANALYSIS_INTERVAL_MS) {
       lastAnalysis = now;
-      analyze();
+      analyze((now - startTime) / 1000);
     }
     chart.draw(buffer.recent(WINDOW_SECONDS));
-    chartFiltered.draw(filtered, peaks);
+    chartFiltered.draw(filtered, peaks, peaksAccepted ? "#dc2626" : "#9ca3af");
   }
   rafId = requestAnimationFrame(loop);
 }
@@ -189,6 +201,32 @@ for (const input of methodInputs) {
     }
   });
 }
+
+// Panel Pengaturan deteksi: mengubah RATE_PARAMS langsung (dipakai estimateRate & RateTracker pada analisis berikutnya)
+const DEFAULTS = {
+  minSignalStd: RATE_PARAMS.minSignalStd,
+  minConcentration: RATE_PARAMS.minConcentration,
+  unstableCv: RATE_PARAMS.unstableCv,
+};
+const tuning = [
+  ["p-std", "minSignalStd"],
+  ["p-conc", "minConcentration"],
+  ["p-cv", "unstableCv"],
+];
+for (const [id, key] of tuning) {
+  const input = document.getElementById(id);
+  input.value = RATE_PARAMS[key];
+  input.addEventListener("input", () => {
+    const v = parseFloat(input.value);
+    if (Number.isFinite(v) && v >= 0) RATE_PARAMS[key] = v;
+  });
+}
+document.getElementById("p-reset").addEventListener("click", () => {
+  for (const [id, key] of tuning) {
+    RATE_PARAMS[key] = DEFAULTS[key];
+    document.getElementById(id).value = DEFAULTS[key];
+  }
+});
 
 chart.draw([]);
 chartFiltered.draw([]);
