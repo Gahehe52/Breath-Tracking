@@ -136,7 +136,7 @@ Sesudah itu `RateTracker` menjaga angka antar-analisis: jika puncak berikutnya t
 
 | Parameter | Nilai |
 |-----------|-------|
-| Resolusi kamera | 1280x720, kamera depan laptop |
+| Resolusi kamera | 640x480 (ideal), kamera depan laptop |
 | Jendela grafik & analisis | 30 detik |
 | Pembaruan laju napas | tiap 1 detik |
 | Buffer sinyal | 60 detik |
